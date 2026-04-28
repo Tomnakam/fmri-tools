@@ -76,24 +76,54 @@ else
     ses=['ses-',num2str(sesID)];
 end
 
-%anat — copy UNI-DEN file directly as T1w (anat folder created only when needed)
+%anat — locate UNI-DEN by DICOM folder number, then copy matching nii as T1w
 if skipT1==0
-    uni_den_nii  = dir(fullfile('*UNI-DEN*.nii'));
-    uni_den_json = dir(fullfile('*UNI-DEN*.json'));
+    % 1) find the UNI-DEN DICOM folder and extract its trailing run number
+    uni_den_dirs = dir('*UNI-DEN*');
+    uni_den_dirs = uni_den_dirs([uni_den_dirs.isdir]);
 
-    if isempty(uni_den_nii) || isempty(uni_den_json)
-        error('No UNI-DEN .nii/.json file found in current directory.');
+    if isempty(uni_den_dirs)
+        error('No UNI-DEN DICOM folder found in current directory.');
     end
 
-    niifilename  = uni_den_nii(1).name;
-    jsonfilename = uni_den_json(1).name;
+    tokens = regexp(uni_den_dirs(1).name, '_([0-9]+)$', 'tokens');
+    if isempty(tokens)
+        error('Could not extract trailing number from UNI-DEN folder: %s', uni_den_dirs(1).name);
+    end
+    uni_den_num = str2double(tokens{1}{1});
+
+    % 2) find the .nii / .json whose trailing number matches uni_den_num
+    niifilename  = '';
+    jsonfilename = '';
+
+    all_nii = dir('*.nii');
+    for k = 1:length(all_nii)
+        tk = regexp(all_nii(k).name, '_([0-9]+)\.nii$', 'tokens');
+        if ~isempty(tk) && str2double(tk{1}{1}) == uni_den_num
+            niifilename = all_nii(k).name;
+            break;
+        end
+    end
+
+    all_json = dir('*.json');
+    for k = 1:length(all_json)
+        tk = regexp(all_json(k).name, '_([0-9]+)\.json$', 'tokens');
+        if ~isempty(tk) && str2double(tk{1}{1}) == uni_den_num
+            jsonfilename = all_json(k).name;
+            break;
+        end
+    end
+
+    if isempty(niifilename) || isempty(jsonfilename)
+        error('No .nii/.json matching UNI-DEN run %d found.', uni_den_num);
+    end
 
     mkdir(['data/BIDS/',sub,'/',ses,'/anat']);
 
     copyfile(niifilename,  ['data/BIDS/',sub,'/',ses,'/anat/',sub,'_',ses,'_T1w.nii']);
     copyfile(jsonfilename, ['data/BIDS/',sub,'/',ses,'/anat/',sub,'_',ses,'_T1w.json']);
 
-    fprintf('T1w: %s -> %s_%s_T1w.nii\n', niifilename, sub, ses);
+    fprintf('T1w (UNI-DEN, run %d): %s -> %s_%s_T1w.nii\n', uni_den_num, niifilename, sub, ses);
 end
 
 %func
